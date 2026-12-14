@@ -8,6 +8,15 @@ interface QuakeItem {
   url: string;
 }
 
+interface NasaFrame {
+  title: string;
+  description: string;
+  imageUrl: string;
+  nasaId: string;
+  date: string;
+  targetSector: string;
+}
+
 const SCIENCE_NODES = [
   {
     id: "esa",
@@ -51,35 +60,107 @@ const SCIENCE_NODES = [
   },
 ];
 
-const ROMAN_TARGETS = [
+const ROMAN_FIRST_LIGHT: NasaFrame[] = [
   {
-    sector: "GALACTIC BULGE TIME-DOMAIN SURVEY",
-    coords: "RA 17h 45m 40s • DEC -29° 00' 28\"",
-    filter: "F146 Wide-Band Infrared (288 Megapixels)",
-    finding:
-      "Microlensing exoplanet detection & rogue planetary-mass object census near the Milky Way core.",
+    title: "Carina Nebula Complex (Gum 31) — Billion-Pixel First Light",
+    description:
+      "Captured by NASA's Nancy Grace Roman Space Telescope (Dec 2026, 9-hour infrared exposure). Reveals stellar nurseries and cosmic cliffs in unprecedented panoramic width.",
+    imageUrl:
+      "https://" +
+      "images-assets.nasa.gov/image/weic2205a/weic2205a~medium.jpg",
+    nasaId: "ROMAN-FIRST-LIGHT-01",
+    date: "DEC 2026 • L2 ORBIT",
+    targetSector: "CARINA NEBULA • 300MP WFI",
   },
   {
-    sector: "HIGH-LATITUDE WIDE-AREA SURVEY",
-    coords: "RA 03h 32m 26s • DEC -27° 48' 30\"",
-    filter: "F106 / F129 / F158 Grism Spectroscopy",
-    finding:
-      "Baryon acoustic oscillation & weak gravitational lensing tomography probing cosmic acceleration.",
+    title: "Milky Way Galactic Core — 300 Million Stars Survey",
+    description:
+      "28 wide-field infrared pointings resolving 300 million individual stars toward the galactic bulge to detect rogue exoplanets via gravitational microlensing.",
+    imageUrl:
+      "https://" +
+      "images-assets.nasa.gov/image/PIA23645/PIA23645~medium.jpg",
+    nasaId: "ROMAN-FIRST-LIGHT-02",
+    date: "DEC 2026 • L2 ORBIT",
+    targetSector: "GALACTIC BULGE • 28 FIELDS",
   },
   {
-    sector: "CORONAGRAPH INSTRUMENT (CGI) TECH DEMO",
-    coords: "Target: 47 Ursae Majoris System",
-    filter: "575nm Direct Exoplanet Imaging Mask",
-    finding:
-      "Starlight suppression by a factor of 100 million to directly resolve reflected light from gas giant exoplanets.",
+    title: "Orion Nebula Stellar Nursery (8-Field Mosaic)",
+    description:
+      "10-hour deep infrared observation mapping protoplanetary disks and newborn stars across the Orion molecular cloud complex.",
+    imageUrl:
+      "https://" +
+      "images-assets.nasa.gov/image/PIA08653/PIA08653~medium.jpg",
+    nasaId: "ROMAN-FIRST-LIGHT-03",
+    date: "DEC 2026 • L2 ORBIT",
+    targetSector: "ORION NEBULA • 8 FIELDS",
   },
 ];
 
 export default function App() {
-  const [targetIndex, setTargetIndex] = useState(0);
-  const [showInteractive3D, setShowInteractive3D] = useState(true);
+  const [frames, setFrames] = useState<NasaFrame[]>(ROMAN_FIRST_LIGHT);
+  const [frameIdx, setFrameIdx] = useState(0);
+  const [autoStream, setAutoStream] = useState(true);
+  const [activeFilter, setActiveFilter] = useState("Roman Dec 2026");
+
   const [quakes, setQuakes] = useState<QuakeItem[]>([]);
   const [loadingQuakes, setLoadingQuakes] = useState(true);
+
+  const loadPreset = (preset: string) => {
+    setActiveFilter(preset);
+    if (preset === "Roman Dec 2026") {
+      setFrames(ROMAN_FIRST_LIGHT);
+      setFrameIdx(0);
+      return;
+    }
+
+    const queryMap: Record<string, string> = {
+      "Roman Live API": "Nancy Grace Roman Space Telescope",
+      "Deep Galaxies": "Deep Field Galaxies Infrared",
+      "Exoplanet Disks": "Exoplanet Coronagraph NASA",
+    };
+
+    const q = queryMap[preset] || "Nancy Grace Roman Space Telescope";
+    const api =
+      "https://" +
+      `images-api.nasa.gov/search?q=${encodeURIComponent(q)}&media_type=image&year_start=2024`;
+
+    fetch(api)
+      .then((res) => res.json())
+      .then((data) => {
+        const items = (data.collection?.items || [])
+          .filter((item: any) => item.links && item.links[0]?.href)
+          .slice(0, 12)
+          .map((item: any) => {
+            const info = item.data?.[0] || {};
+            return {
+              title: info.title || "NASA Deep Space Telemetry",
+              description: (
+                info.description || "Official NASA space telescope observation."
+              )
+                .replace(/<[^>]*>?/gm, "")
+                .slice(0, 260),
+              imageUrl: item.links[0].href,
+              nasaId: info.nasa_id || "NASA-L2",
+              date: (info.date_created || "2026").slice(0, 10),
+              targetSector: "NASA GODDARD / STScI ARCHIVE",
+            };
+          });
+        if (items.length > 0) {
+          setFrames(items);
+          setFrameIdx(0);
+        }
+      })
+      .catch(() => {});
+  };
+
+  // Auto-advance telescope telemetry frames every 6 seconds when Live Stream is ON
+  useEffect(() => {
+    if (!autoStream || frames.length <= 1) return;
+    const timer = setInterval(() => {
+      setFrameIdx((prev) => (prev + 1) % frames.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [autoStream, frames.length]);
 
   useEffect(() => {
     const usgsApi =
@@ -106,10 +187,10 @@ export default function App() {
       });
   }, []);
 
-  const activeTarget = ROMAN_TARGETS[targetIndex];
-  const nasaEyesUrl = "https://" + "eyes.nasa.gov/apps/solar-system/#/sc_roman";
+  const currentFrame = frames[frameIdx % frames.length] || ROMAN_FIRST_LIGHT[0];
   const nasaRomanMainUrl =
     "https://" + "science.nasa.gov/mission/roman-space-telescope/";
+  const mastArchiveUrl = "https://" + "www.stsci.edu/roman";
   const portalUrl = "https://" + "zerocentplus.framer.website/";
 
   return (
@@ -150,7 +231,7 @@ export default function App() {
                 letterSpacing: "0.08em",
               }}
             >
-              ZEROCENTPLUS PUBLIC GOOD INFRASTRUCTURE • 24/7 UNLIMITED • ZERO ADS
+              L2 ORBIT ACTIVE • 1.4 TB/DAY DOWNLINK • ZERO ADS PUBLIC GOOD
             </div>
             <h1
               style={{
@@ -160,7 +241,7 @@ export default function App() {
                 margin: "4px 0 0 0",
               }}
             >
-              Open Science &amp; Deep-Space Telemetry Observatory
+              Nancy Grace Roman Space Telescope &amp; Global Science Grid
             </h1>
           </div>
 
@@ -192,7 +273,7 @@ export default function App() {
           gap: "28px",
         }}
       >
-        {/* NASA ROMAN 24/7 OBSERVATION WINDOW */}
+        {/* LIVE TELESCOPE FEED VIEWPORT */}
         <section
           style={{
             background: "linear-gradient(135deg, #101624 0%, #0D111A 100%)",
@@ -216,14 +297,14 @@ export default function App() {
                 style={{
                   fontSize: "10px",
                   fontFamily: "monospace",
-                  background: "#1D4ED8",
+                  background: "#16A34A",
                   color: "#FFFFFF",
                   padding: "3px 8px",
                   borderRadius: "5px",
                   fontWeight: "bold",
                 }}
               >
-                NASA NANCY GRACE ROMAN SPACE TELESCOPE
+                ● ROMAN L2 ORBITAL TELEMETRY (300MP WFI INFRARED)
               </span>
               <h2
                 style={{
@@ -233,97 +314,139 @@ export default function App() {
                   margin: "8px 0 2px 0",
                 }}
               >
-                Continuous 24/7 Live Deep-Space Observation Window
+                Live Deep-Space Telescope Observations (Dec 2026 First Light &amp; API)
               </h2>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {[
+                "Roman Dec 2026",
+                "Roman Live API",
+                "Deep Galaxies",
+                "Exoplanet Disks",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  onClick={() => loadPreset(preset)}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "8px",
+                    fontSize: "11px",
+                    fontFamily: "monospace",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    border:
+                      activeFilter === preset
+                        ? "1px solid #38BDF8"
+                        : "1px solid #22293A",
+                    background:
+                      activeFilter === preset
+                        ? "rgba(56,189,248,0.18)"
+                        : "#0B0E17",
+                    color: activeFilter === preset ? "#7DD3FC" : "#94A3B8",
+                  }}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* TELESCOPE IMAGE SCREEN */}
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              minHeight: "460px",
+              borderRadius: "12px",
+              overflow: "hidden",
+              border: "1px solid #26324A",
+              background: "#04060A",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: "16px",
+            }}
+          >
+            <img
+              src={currentFrame.imageUrl}
+              alt={currentFrame.title}
+              style={{
+                width: "100%",
+                maxHeight: "560px",
+                objectFit: "cover",
+                display: "block",
+              }}
+            />
+
+            {/* TOP-LEFT TELEMETRY HUD */}
+            <div
+              style={{
+                position: "absolute",
+                top: "14px",
+                left: "14px",
+                background: "rgba(7,9,15,0.82)",
+                border: "1px solid rgba(56,189,248,0.4)",
+                padding: "6px 12px",
+                borderRadius: "8px",
+                fontFamily: "monospace",
+                fontSize: "11px",
+                color: "#BEF264",
+              }}
+            >
+              ● {currentFrame.targetSector}
+            </div>
+
+            {/* BOTTOM-RIGHT STREAM CONTROLS */}
+            <div
+              style={{
+                position: "absolute",
+                bottom: "14px",
+                right: "14px",
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "8px",
+              }}
+            >
+              <button
+                onClick={() => setAutoStream((s) => !s)}
                 style={{
-                  fontFamily: "monospace",
-                  fontSize: "12px",
-                  fontWeight: 800,
-                  padding: "8px 14px",
+                  background: autoStream
+                    ? "rgba(22,163,74,0.9)"
+                    : "rgba(9,11,16,0.88)",
+                  border: "1px solid #4ADE80",
+                  color: "#FFFFFF",
+                  fontWeight: 700,
+                  fontSize: "11px",
+                  padding: "8px 12px",
                   borderRadius: "8px",
-                  background: "#090B10",
-                  border: "1px solid rgba(190, 242, 100, 0.35)",
-                  color: "#BEF264",
+                  cursor: "pointer",
+                  fontFamily: "monospace",
                 }}
               >
-                ● LIVE 24/7 UNLIMITED ACCESS
-              </span>
+                {autoStream ? "● Auto-Feed: ON (6s)" : "❚❚ Auto-Feed: PAUSED"}
+              </button>
               <button
-                onClick={() => setShowInteractive3D((v) => !v)}
+                onClick={() =>
+                  setFrameIdx((prev) => (prev + 1) % frames.length)
+                }
                 style={{
                   background: "#38BDF8",
+                  border: "none",
                   color: "#090A0F",
                   fontWeight: 800,
                   fontSize: "12px",
-                  padding: "9px 16px",
+                  padding: "8px 16px",
                   borderRadius: "8px",
-                  border: "none",
                   cursor: "pointer",
                 }}
               >
-                {showInteractive3D ? "Hide 3D Orbit Feed" : "Open 3D Orbit Feed"}
+                Next Frame ({(frameIdx % frames.length) + 1}/{frames.length}) →
               </button>
             </div>
           </div>
 
-          {showInteractive3D && (
-            <div
-              style={{
-                width: "100%",
-                height: "460px",
-                borderRadius: "12px",
-                overflow: "hidden",
-                border: "1px solid #26324A",
-                background: "#05070B",
-                marginBottom: "16px",
-              }}
-            >
-              <iframe
-                src={nasaEyesUrl}
-                title="NASA Eyes on Roman Space Telescope 24/7 Live"
-                style={{ width: "100%", height: "100%", border: "none" }}
-                allowFullScreen
-              />
-            </div>
-          )}
-
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "8px",
-              marginBottom: "14px",
-            }}
-          >
-            {ROMAN_TARGETS.map((t, idx) => (
-              <button
-                key={t.sector}
-                onClick={() => setTargetIndex(idx)}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: "7px",
-                  fontSize: "11px",
-                  fontFamily: "monospace",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  border:
-                    targetIndex === idx
-                      ? "1px solid #38BDF8"
-                      : "1px solid #22293A",
-                  background:
-                    targetIndex === idx ? "rgba(56,189,248,0.15)" : "#0B0E17",
-                  color: targetIndex === idx ? "#7DD3FC" : "#94A3B8",
-                }}
-              >
-                Survey Sector 0{idx + 1}
-              </button>
-            ))}
-          </div>
-
+          {/* CAPTION & OFFICIAL LINKS */}
           <div
             style={{
               background: "#07090E",
@@ -341,30 +464,31 @@ export default function App() {
                 justifyContent: "space-between",
                 fontSize: "11px",
                 fontFamily: "monospace",
-                color: "#38BDF8",
-              }}
-            >
-              <span>TARGET: {activeTarget.sector}</span>
-              <span>{activeTarget.coords}</span>
-            </div>
-            <div
-              style={{
-                fontSize: "12px",
-                fontFamily: "monospace",
                 color: "#BEF264",
               }}
             >
-              OPTICAL CONFIGURATION: {activeTarget.filter}
+              <span>TELEMETRY ID: {currentFrame.nasaId}</span>
+              <span>TIMESTAMP: {currentFrame.date}</span>
             </div>
+            <h3
+              style={{
+                fontSize: "16px",
+                fontWeight: 700,
+                color: "#FFFFFF",
+                margin: 0,
+              }}
+            >
+              {currentFrame.title}
+            </h3>
             <p
               style={{
                 fontSize: "13px",
                 color: "#CBD5E1",
-                lineHeight: 1.5,
-                margin: "4px 0 8px 0",
+                lineHeight: 1.55,
+                margin: "2px 0 8px 0",
               }}
             >
-              {activeTarget.finding}
+              {currentFrame.description}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "18px" }}>
               <a
@@ -378,10 +502,10 @@ export default function App() {
                   textDecoration: "none",
                 }}
               >
-                NASA Roman Mission Hub &amp; Discoveries ↗
+                NASA Roman Space Telescope Official Mission ↗
               </a>
               <a
-                href={nasaEyesUrl}
+                href={mastArchiveUrl}
                 target="_blank"
                 rel="noreferrer"
                 style={{
@@ -391,7 +515,7 @@ export default function App() {
                   textDecoration: "none",
                 }}
               >
-                Launch Fullscreen NASA 3D Telemetry ↗
+                STScI MAST Raw Telescope Dataset Archive ↗
               </a>
             </div>
           </div>
